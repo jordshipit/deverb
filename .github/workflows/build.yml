@@ -1,0 +1,70 @@
+name: Build DeVerb
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch: {}
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            name: windows-vst3
+          - os: macos-latest
+            name: macos-vst3-au
+          - os: ubuntu-latest
+            name: linux-vst3
+
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Linux dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev libfreetype-dev libx11-dev \
+            libxrandr-dev libxinerama-dev libxcursor-dev libxext-dev \
+            libgl1-mesa-dev ninja-build pkg-config
+
+      - name: Configure
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build
+        run: cmake --build build --config Release --target DeVerb_VST3 DeVerb_Standalone -j4
+
+      - name: Build AU (macOS only)
+        if: runner.os == 'macOS'
+        run: cmake --build build --config Release --target DeVerb_AU -j4
+
+      - name: Stage artifacts (Windows)
+        if: runner.os == 'Windows'
+        run: |
+          mkdir dist
+          Copy-Item -Recurse "build/DeVerb_artefacts/Release/VST3/DeVerb.vst3" "dist/"
+          Copy-Item -Recurse "build/DeVerb_artefacts/Release/Standalone/DeVerb.exe" "dist/"
+        shell: pwsh
+
+      - name: Stage artifacts (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          mkdir -p dist
+          cp -R build/DeVerb_artefacts/Release/VST3/DeVerb.vst3 dist/
+          cp -R build/DeVerb_artefacts/Release/AU/DeVerb.component dist/
+          cp -R build/DeVerb_artefacts/Release/Standalone/DeVerb.app dist/
+
+      - name: Stage artifacts (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          mkdir -p dist
+          cp -R build/DeVerb_artefacts/Release/VST3/DeVerb.vst3 dist/
+          cp build/DeVerb_artefacts/Release/Standalone/DeVerb dist/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DeVerb-${{ matrix.name }}
+          path: dist/
